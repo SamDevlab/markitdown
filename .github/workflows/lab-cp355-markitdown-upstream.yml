@@ -1,0 +1,45 @@
+name: CP355 MarkItDown upstream qualification
+on:
+  push:
+    branches: [lab/cp355-markitdown-upstream]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.14"]
+    env:
+      BASE: 3ad018d01cdd2227f8e0942c18b199df547503b5
+      HEAD_SHA: 329a5fcb5faa74ebf4ce4df1653b2784b6e7ced1
+      PYTHONUTF8: "1"
+      PIP_CONSTRAINT: ${{ github.workspace }}/.github/constraints.txt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/markitdown
+          ref: 3ad018d01cdd2227f8e0942c18b199df547503b5
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Trial merge
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BASE"
+          git fetch --no-tags https://github.com/SamDevlab/markitdown.git "$HEAD_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
+          git -c user.name=Qualification -c user.email=qualification@example.invalid merge --no-commit --no-ff "$HEAD_SHA"
+          git diff --cached --check
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install local packages
+        run: python -m pip install -e './packages/markitdown[all]' -e ./packages/markitdown-mcp pytest openai pyyaml
+      - name: XLSX regression
+        working-directory: packages/markitdown
+        run: python -m pytest -q tests/test_xlsx.py
+      - name: MCP regression
+        working-directory: packages/markitdown-mcp
+        run: python -m pytest -q tests/test_tool_errors.py
